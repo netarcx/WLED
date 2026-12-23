@@ -347,11 +347,20 @@ static bool checkNTPResponse()
   return true;
 }
 
+int32_t localOffset = 0; // local time minus UTC in seconds, refreshed by updateLocalTime()
+
+uint32_t toLocalSeconds(uint32_t utc)
+{
+  if (currentTimezone != tzCurrent) updateTimezone();
+  return tz->toLocal(utc + utcOffsetSecs);
+}
+
 void updateLocalTime()
 {
   if (currentTimezone != tzCurrent) updateTimezone();
   unsigned long tmc = toki.second()+ utcOffsetSecs;
   localTime = tz->toLocal(tmc);
+  localOffset = int32_t(localTime - (tmc - utcOffsetSecs));
 }
 
 void getTimeString(char* out)

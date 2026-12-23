@@ -1,0 +1,237 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>House lights preview</title>
+<meta name="claude:search" content="A simulator for outdoor house floodlight effects. Pick an effect and watch it on a snowy house at night, change speed, brightness and color channels, and scrub through a New Year's Eve show with countdown, midnight flashes and Auld Lang Syne. A dark night scene; also a light show visualizer or WLED preview.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;700&display=swap">
+<style>
+:root{color-scheme:dark;--bg:#0c1220;--panel:#182238;--line:#33415f;--ink:#eef4fb;--soft:#aebbd0;--blue:#89cff0}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Figtree,system-ui,sans-serif;overflow-x:clip}
+#scene{display:block;width:100%;aspect-ratio:1200/520;max-height:56vh;object-fit:cover;object-position:50% 100%;background:#070b15}
+main{max-width:1240px;margin:auto;padding:18px max(16px,3vw) 40px;display:grid;gap:22px}
+header{display:flex;flex-wrap:wrap;gap:6px 24px;align-items:baseline;justify-content:space-between}
+h1{font-size:clamp(26px,4vw,38px);line-height:1.1;margin:0;font-weight:700}
+#clock{font-size:clamp(20px,3vw,28px);font-weight:600;font-variant-numeric:tabular-nums}
+#stage{color:var(--soft);margin:0;flex-basis:100%}
+h2{font-size:18px;margin:0 0 10px}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+button,select{font:inherit;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:8px;min-height:44px;padding:8px 14px;cursor:pointer}
+button:hover{border-color:var(--blue)}
+button[aria-pressed=true],#play{background:var(--blue);color:#0a1a26;border-color:var(--blue);font-weight:600}
+:focus-visible{outline:3px solid #fff;outline-offset:2px}
+input[type=range]{width:100%;height:44px;margin:0;accent-color:var(--blue);cursor:pointer}
+#parts{display:grid;gap:3px}
+#parts button{padding:8px 4px;font-size:14px;line-height:1.2;border-radius:4px}
+.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr));gap:12px 28px}
+label{display:grid;gap:2px}label span{display:flex;justify-content:space-between;gap:8px}output{color:var(--soft)}
+#ahead{display:block;width:100%;height:112px;border-radius:6px;background:#000}
+.note{color:var(--soft);font-size:14px;margin:8px 0 0;max-width:75ch}
+[hidden]{display:none!important}
+@media(max-width:600px){#parts{grid-template-columns:1fr 1fr!important}}
+</style></head><body>
+<canvas id="scene" width="1200" height="520" role="img" aria-label="House at night lit by the selected effect"></canvas>
+<main>
+<header><h1 id="name">House lights preview</h1><div id="clock"></div><p id="stage"></p></header>
+<section aria-label="Playback">
+	<div id="show"><input type="range" id="seek" min="0" max="1000" step="1" aria-label="Position in the show"><div id="parts"></div></div>
+	<div class="row" style="margin-top:12px">
+		<button id="play">Pause</button><button id="restart">Restart</button>
+		<select id="rate" aria-label="Playback speed"><option value="1">Real speed</option><option value="10">10x speed</option><option value="60">60x speed</option><option value="600">600x speed</option></select>
+		<button id="tune" aria-pressed="false">Play the tune</button>
+	</div>
+	<p class="note" id="warn">Midnight is a flashing scene. Pause before it if flashing lights affect you or someone nearby.</p>
+</section>
+<section><h2>Effect</h2><div class="row" id="effects"></div></section>
+<section><h2>Settings</h2><div class="cols">
+	<label id="sxl"><span><b id="sxn">Speed</b><output id="sxo"></output></span><input type="range" id="sx" min="0" max="255"></label>
+	<label id="ixl"><span><b id="ixn">Intensity</b><output id="ixo"></output></span><input type="range" id="ix" min="0" max="255"></label>
+	<label><span><b>Brightness</b><output id="brio"></output></span><input type="range" id="bri" min="1" max="255"></label>
+	<label id="cctl"><span><b>White temperature</b><output id="ccto"></output></span><input type="range" id="cct" min="0" max="255"></label>
+	<label><b>Channels</b><select id="cm"><option value="0">Color only</option><option value="1">White only</option><option value="2">Color + White</option></select></label>
+	<label><b>Floodlights per controller</b><select id="count"><option>1</option><option selected>2</option><option>3</option><option>4</option><option>6</option><option>8</option></select></label>
+</div></section>
+<section><h2 id="aheadt">Next 60 seconds</h2><canvas id="ahead" role="img" aria-label="Upcoming colors for each floodlight"></canvas>
+<p class="note">One row for each floodlight on a controller. Both controllers show the same pattern. The colors come from the firmware's own effect code; the house and the spread of the light are illustrations, and real fixtures will look different.</p></section>
+</main>
+<script>
+{
+const FX = [{"name":"House Aurora","id":221,"sliders":["Speed"],"sx":30,"ix":128},{"name":"House Ember","id":222,"sliders":["Speed"],"sx":25,"ix":128},{"name":"House Winter","id":223,"sliders":["Speed"],"sx":25,"ix":128},{"name":"House Holiday","id":224,"sliders":["Speed"],"sx":30,"ix":128},{"name":"House Harvest","id":225,"sliders":["Speed"],"sx":30,"ix":128},{"name":"House Celebration","id":226,"sliders":["Speed"],"sx":45,"ix":128},{"name":"House Lantern","id":227,"sliders":["Speed"],"sx":20,"ix":128},{"name":"House Moonlight","id":228,"sliders":["Speed"],"sx":20,"ix":128},{"name":"House Spring","id":229,"sliders":["Speed"],"sx":25,"ix":128},{"name":"House Lake","id":230,"sliders":["Speed"],"sx":25,"ix":128},{"name":"House Autumn","id":231,"sliders":["Speed"],"sx":25,"ix":128},{"name":"House Valentine","id":232,"sliders":["Speed"],"sx":25,"ix":128},{"name":"House Shamrock","id":233,"sliders":["Speed"],"sx":25,"ix":128},{"name":"House Festive Gold","id":234,"sliders":["Speed"],"sx":25,"ix":128},{"name":"House Snow Melt","id":235,"sliders":[],"sx":128,"ix":128},{"name":"House New Year","id":236,"sliders":["Party speed","Midnight flash"],"sx":128,"ix":128},{"name":"House New Year Preview","id":237,"sliders":["Party speed","Midnight flash"],"sx":128,"ix":128}];
+const $ = id => document.getElementById(id);
+// AI: below section was generated by an AI
+// Shared by the preview page and the Home Assistant card. build.js inserts the compiled effects.
+let memory;
+const loadEffects = async () => {
+	const bytes = Uint8Array.from(atob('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'), c => c.charCodeAt(0));
+	const { instance } = await WebAssembly.instantiate(bytes);
+	memory = instance.exports.memory;
+	return instance.exports;
+};
+// Emitted linear light of each floodlight, as the driver sends it, then encoded for the screen
+const WARM = [1, .46, .15], COOL = [.62, .74, 1];
+const encode = v => Math.round(255 * Math.min(1, v) ** (1 / 2.2));
+const lightColor = (c, bri, cct, melt) => {
+	const level = melt ? 1 : bri, lin = v => (v / 255) ** 2.8 * level; // gamma as configured on the controllers
+	const w = lin(c >>> 24), ww = melt ? 1 : w * (1 - cct / 255), cw = melt ? 1 : w * cct / 255;
+	return [16, 8, 0].map((shift, i) => encode((melt ? 1 : lin(c >>> shift & 255)) + ww * WARM[i] + cw * COOL[i]));
+};
+const lightColors = (at, n, bri, cct, melt) => [...new Uint32Array(memory.buffer, at >>> 0, n)].map(c => lightColor(c, bri, cct, melt));
+const css = (c, a = 1) => `rgba(${c[0]},${c[1]},${c[2]},${a})`;
+
+function createHouse(canvas) {
+
+// Static layers: "surface" is the house as white light shows it, "night" is what is visible without the floods.
+const W = 1200, H = 520, GROUND = 420;
+const layer = draw => { const c = document.createElement('canvas'); c.width = W; c.height = H; draw(c.getContext('2d')); return c; };
+const poly = (g, fill, ...p) => { g.fillStyle = fill; g.beginPath(); p.forEach(([x, y], i) => i ? g.lineTo(x, y) : g.moveTo(x, y)); g.closePath(); g.fill(); };
+const WINDOWS = [[215, 290, 90, 74], [360, 290, 90, 74], [770, 290, 90, 74], [905, 290, 90, 74], [555, 176, 90, 62]];
+function house(g, k) {
+	poly(g, k.wall, [150, GROUND], [150, 250], [1050, 250], [1050, GROUND]);
+	poly(g, k.wall, [450, 250], [600, 112], [750, 250]);
+	g.strokeStyle = k.seam; g.lineWidth = 1.5;
+	for (let y = 264; y < GROUND; y += 14) { g.beginPath(); g.moveTo(150, y); g.lineTo(1050, y); g.stroke(); }
+	poly(g, k.roof, [118, 256], [205, 172], [500, 172], [416, 256]); poly(g, k.roof, [784, 256], [700, 172], [995, 172], [1082, 256]);
+	poly(g, k.snow, [205, 172], [212, 160], [512, 160], [500, 172], [470, 201], [420, 190], [350, 200], [280, 189], [190, 200], [178, 198]);
+	poly(g, k.snow, [995, 172], [988, 160], [688, 160], [700, 172], [730, 201], [790, 190], [860, 200], [930, 189], [1010, 200], [1022, 198]);
+	poly(g, k.snow, [428, 262], [600, 100], [772, 262], [752, 262], [600, 122], [448, 262]);
+	for (const [x, y, w, h] of WINDOWS) {
+		g.fillStyle = k.trim; g.fillRect(x - 7, y - 7, w + 14, h + 14);
+		g.fillStyle = k.glass; g.fillRect(x, y, w, h);
+		g.fillStyle = k.trim; g.fillRect(x + w / 2 - 2, y, 4, h); g.fillRect(x, y + h / 2 - 2, w, 4);
+	}
+	g.fillStyle = k.trim; g.fillRect(552, 282, 96, 138); g.fillStyle = k.door; g.fillRect(562, 292, 76, 128);
+	g.fillStyle = k.snow; g.beginPath(); g.moveTo(0, 432); g.bezierCurveTo(260, 404, 420, 424, 600, 420); g.bezierCurveTo(820, 416, 980, 404, 1200, 430); g.lineTo(1200, H); g.lineTo(0, H); g.fill();
+	for (const [x, r] of [[80, 70], [1125, 78]]) for (let i = 0; i < 4; i++) {
+		poly(g, k.tree, [x, 170 + i * 52], [x + r * (.45 + i * .19), 268 + i * 52], [x - r * (.45 + i * .19), 268 + i * 52]);
+		poly(g, k.snow, [x, 170 + i * 52], [x + r * (.2 + i * .08), 214 + i * 52], [x - r * .1, 206 + i * 52], [x - r * (.24 + i * .1), 222 + i * 52]);
+	}
+}
+const surface = layer(g => { g.fillStyle = '#000'; g.fillRect(0, 0, W, H); house(g, { wall: '#e9e6e0', seam: '#c4c1bb', roof: '#59565c', snow: '#ffffff', trim: '#ffffff', glass: '#2a2d33', door: '#a5463a', tree: '#4d6b52' }); });
+const night = layer(g => {
+	const sky = g.createLinearGradient(0, 0, 0, GROUND); sky.addColorStop(0, '#070b18'); sky.addColorStop(1, '#1b2741'); g.fillStyle = sky; g.fillRect(0, 0, W, H);
+	g.fillStyle = '#dfe9ff'; for (let i = 0; i < 90; i++) { g.globalAlpha = .25 + (i * 37 % 60) / 100; g.fillRect(i * 397 % W, i * 211 % 230, 1.6, 1.6); } g.globalAlpha = 1;
+	house(g, { wall: '#141a29', seam: '#101523', roof: '#0c111d', snow: '#26324c', trim: '#202a40', glass: '#5c4630', door: '#1b1720', tree: '#0c1520' });
+});
+const glow = document.createElement('canvas'); glow.width = 600; glow.height = 260;
+const lg = glow.getContext('2d'), g = canvas.getContext('2d');
+return all => {
+	const gap = 900 / all.length;
+	lg.globalCompositeOperation = 'source-over'; lg.fillStyle = '#000'; lg.fillRect(0, 0, 600, 260); lg.globalCompositeOperation = 'lighter';
+	const spots = all.map((color, i) => [150 + gap * (i + .5) + (i < all.length / 2 ? -6 : 6), 452, color]);
+	for (const [x, y, color] of spots) {
+		const reach = 120 + gap * .55, lit = lg.createRadialGradient(0, 0, 0, 0, 0, 1);
+		lit.addColorStop(0, css(color, .95)); lit.addColorStop(.45, css(color, .6)); lit.addColorStop(1, css(color, 0));
+		lg.save(); lg.translate(x / 2, y / 2 - 50); lg.scale(reach / 2, 135); lg.fillStyle = lit; lg.fillRect(-1, -1, 2, 2); lg.restore();
+	}
+	g.globalCompositeOperation = 'source-over'; g.drawImage(glow, 0, 0, W, H);
+	g.globalCompositeOperation = 'multiply'; g.drawImage(surface, 0, 0);
+	g.globalCompositeOperation = 'lighter'; g.drawImage(night, 0, 0);
+	g.globalCompositeOperation = 'source-over';
+	for (const [x, y, color] of spots) {
+		g.fillStyle = '#05070c'; g.fillRect(x - 17, y - 2, 34, 13); g.fillRect(x - 3, y + 10, 6, 14);
+		g.fillStyle = css(color); g.fillRect(x - 14, y - 7, 28, 7);
+	}
+};
+}
+// AI: end
+
+const FLASH = 6250, END = FLASH + 5 * 48e3; // midnight flashes and end of the song, ms
+// New Year show, ms relative to midnight. "w" is the share of the slider.
+const PARTS = [
+	{ n: 'Evening', a: -216e5, b: -1e4, w: 30, d: 'Colors change slowly and speed up through the night' },
+	{ n: 'Countdown', a: -1e4, b: 0, w: 14, d: 'A soft swell on every second, turning white for 3-2-1' },
+	{ n: 'Midnight', a: 0, b: FLASH, w: 16, d: `Alternating flashes for ${Math.round(FLASH / 1000)} seconds` },
+	{ n: 'Auld Lang Syne', a: FLASH, b: END, w: 26, d: '' },
+	{ n: 'Solid blue', a: END, b: END + 6e4, w: 14, d: 'Baby blue for the rest of January' }];
+const midnight = Date.UTC(new Date().getFullYear() + 1, 0, 1); // local time expressed as UTC
+const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const s = { fx: Math.max(0, FX.findIndex(e => e.name === 'House New Year')), bri: 200, cct: 127, cm: 0, count: 2, set: {} };
+try { const old = JSON.parse(localStorage.getItem('house-preview')); if (old) { const i = FX.findIndex(e => e.name === old.name); Object.assign(s, old); s.fx = i < 0 ? s.fx : i; } } catch {}
+const save = () => { try { localStorage.setItem('house-preview', JSON.stringify({ ...s, name: FX[s.fx].name })); } catch {} };
+let t = -25e3, elapsed = 0, playing = !calm, rate = 1, last = 0, wasm, audio = null, tune = false;
+const isShow = () => FX[s.fx].name === 'House New Year';
+const mine = () => s.set[FX[s.fx].name] ??= { sx: FX[s.fx].sx, ix: FX[s.fx].ix };
+
+function colors(clock, run) {
+	const m = mine(), n = +s.count, melt = FX[s.fx].name === 'House Snow Melt';
+	return lightColors(wasm.render(s.fx, clock, run, n, m.sx, m.ix, s.cm), n, s.bri / 255, s.cct, melt);
+}
+const drawHouse = createHouse($('scene')), drawScene = c => drawHouse([...c, ...c]);
+
+const ahead = $('ahead'), ag = ahead.getContext('2d');
+let drawn = 0;
+function drawAhead() {
+	const cols = 360, n = +s.count, span = 6e4 * (rate > 60 ? 60 : rate);
+	if (ahead.width !== cols || ahead.height !== n) { ahead.width = cols; ahead.height = n; }
+	for (let x = 0; x < cols; x++) colors(midnight + t + x / cols * span, elapsed + x / cols * span).forEach((c, i) => { ag.fillStyle = css(c); ag.fillRect(x, i, 1, 1); });
+	$('aheadt').textContent = span < 36e5 ? `Next ${span / 6e4 === 1 ? '60 seconds' : span / 6e4 + ' minutes'}` : 'Next hour';
+}
+ahead.style.imageRendering = 'pixelated';
+
+const place = ms => { let x = 0; for (const p of PARTS) { if (ms < p.b) return x + p.w * Math.max(0, (ms - p.a) / (p.b - p.a)); x += p.w; } return 100; };
+const time = x => { for (const p of PARTS) { if (x < p.w) return p.a + x / p.w * (p.b - p.a); x -= p.w; } return PARTS.at(-1).b; };
+const clockText = ms => new Date(midnight + ms).toLocaleTimeString('en-US', { timeZone: 'UTC', hour: 'numeric', minute: '2-digit', second: '2-digit' });
+function labels() {
+	if (isShow()) {
+		const part = PARTS.findLast(p => t >= p.a) || PARTS[0];
+		$('clock').textContent = clockText(Math.floor(t / 1000) * 1000);
+		$('stage').textContent = part.n === 'Auld Lang Syne' ? `The song in lights, time ${Math.min(5, 1 + Math.floor((t - part.a) / 48e3))} of 5` : part.d;
+		$('seek').value = place(t) * 10;
+		[...$('parts').children].forEach((b, i) => b.setAttribute('aria-pressed', PARTS[i] === part));
+	} else { $('clock').textContent = `${Math.floor(elapsed / 1000)} s`; $('stage').textContent = 'Both controllers show the same pattern'; }
+}
+
+// Optional tone for each note, to check that the lights follow the melody
+let heard = -1;
+function sound() {
+	if (!tune || !playing || rate !== 1 || !isShow() || t < FLASH || t >= END) { heard = -1; return; }
+	let into = (t - FLASH) % 48e3, note = 0;
+	while (into >= wasm.songLength(note)) into -= wasm.songLength(note++);
+	const id = Math.floor((t - FLASH) / 48e3) * 100 + note;
+	if (id === heard) return;
+	heard = id;
+	const o = audio.createOscillator(), v = audio.createGain(), now = audio.currentTime, end = now + (wasm.songLength(note) - into) / 1000;
+	o.type = 'triangle'; o.frequency.value = 261.63 * 2 ** (wasm.songNote(note) / 12);
+	v.gain.setValueAtTime(.0001, now); v.gain.exponentialRampToValueAtTime(.22, now + .03); v.gain.exponentialRampToValueAtTime(.002, end);
+	o.connect(v).connect(audio.destination); o.start(now); o.stop(end);
+}
+function paint(force) {
+	drawScene(colors(midnight + t, elapsed)); labels();
+	const now = performance.now();
+	if (force || now - drawn > 200) { drawn = now; drawAhead(); }
+}
+function frame(now) {
+	if (playing && last) { const step = Math.min(250, now - last) * rate; t += step; elapsed += step; paint(); sound(); }
+	last = now; requestAnimationFrame(frame);
+}
+
+function controls() {
+	const e = FX[s.fx], m = mine();
+	$('name').textContent = e.name;
+	$('show').hidden = $('warn').hidden = $('tune').hidden = !isShow();
+	if (e.name.endsWith('Preview')) $('warn').hidden = false;
+	[...$('effects').children].forEach((b, i) => b.setAttribute('aria-pressed', i === s.fx));
+	for (const [i, k] of ['sx', 'ix'].entries()) { $(k + 'l').hidden = !e.sliders[i]; $(k + 'n').textContent = e.sliders[i] || ''; $(k).value = m[k]; $(k + 'o').textContent = m[k]; }
+	if (e.sliders[1] === 'Midnight flash') $('ixo').textContent = `${m.ix <= 128 ? 1 + (m.ix >> 6) : 3 + Math.floor((m.ix - 128) * 6 / 127)} per second`;
+	for (const k of ['bri', 'cct', 'cm', 'count']) $(k).value = s[k];
+	$('brio').textContent = e.name === 'House Snow Melt' ? 'ignored, always 100%' : `${Math.round(s.bri / 2.55)}%`;
+	$('ccto').textContent = s.cct < 86 ? 'Warm' : s.cct > 170 ? 'Cool' : 'Neutral'; $('cctl').hidden = +s.cm === 0;
+	$('play').textContent = playing ? 'Pause' : 'Play';
+}
+const update = () => { save(); controls(); paint(true); };
+$('effects').innerHTML = FX.map(e => `<button>${e.name.replace('House ', '')}</button>`).join('');
+$('parts').innerHTML = PARTS.map(p => `<button>${p.n}</button>`).join('');
+$('parts').style.gridTemplateColumns = PARTS.map(p => `minmax(0,${p.w}fr)`).join(' ');
+[...$('effects').children].forEach((b, i) => b.onclick = () => { s.fx = i; elapsed = 0; if (isShow()) t = -25e3; update(); });
+[...$('parts').children].forEach((b, i) => b.onclick = () => { t = PARTS[i].a; heard = -1; update(); });
+$('seek').oninput = e => { t = time(e.target.value / 10); heard = -1; update(); };
+$('play').onclick = () => { playing = !playing; update(); };
+$('restart').onclick = () => { elapsed = 0; t = PARTS[0].a; update(); };
+$('rate').onchange = e => { rate = +e.target.value; update(); };
+$('tune').onclick = () => { tune = !tune; if (tune) { audio ??= new AudioContext(); audio.resume(); } $('tune').setAttribute('aria-pressed', tune); $('tune').textContent = tune ? 'Tune on' : 'Play the tune'; };
+for (const k of ['sx', 'ix']) $(k).oninput = e => { mine()[k] = +e.target.value; update(); };
+for (const k of ['bri', 'cct', 'cm', 'count']) $(k).oninput = e => { s[k] = +e.target.value; update(); };
+loadEffects().then(effects => { wasm = effects; update(); requestAnimationFrame(frame); })
+	.catch(error => { $('stage').textContent = `The effect code could not start: ${error.message}`; });
+}
+</script></body></html>

@@ -144,7 +144,7 @@
   },
   {
     "name": "Valentine",
-    "description": "Muted red and rose.",
+    "description": "Red and rose with a slight heartbeat.",
     "state": {
       "on": true,
       "transition": 50,
@@ -242,6 +242,38 @@
         "id": 0,
         "fx": 235,
         "cm": 2,
+        "cct": 127
+      }
+    }
+  },
+  {
+    "name": "New Years Eve",
+    "description": "Colors that speed up all evening, a countdown, midnight flashes and Auld Lang Syne. Needs the correct time zone.",
+    "state": {
+      "on": true,
+      "transition": 0,
+      "seg": {
+        "id": 0,
+        "fx": 236,
+        "sx": 128,
+        "ix": 128,
+        "cm": 0,
+        "cct": 127
+      }
+    }
+  },
+  {
+    "name": "New Years Preview",
+    "description": "The New Years Eve show on demand, starting 30 seconds before midnight.",
+    "state": {
+      "on": true,
+      "transition": 0,
+      "seg": {
+        "id": 0,
+        "fx": 237,
+        "sx": 128,
+        "ix": 128,
+        "cm": 0,
         "cct": 127
       }
     }

@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>House lights preview</title>
+<meta name="claude:search" content="A simulator for outdoor house floodlight effects. Pick an effect and watch it on a snowy house at night, change speed, brightness and color channels, and scrub through a New Year's Eve show with countdown, midnight flashes and Auld Lang Syne. A dark night scene; also a light show visualizer or WLED preview.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;700&display=swap">
+<style>
+:root{color-scheme:dark;--bg:#0c1220;--panel:#182238;--line:#33415f;--ink:#eef4fb;--soft:#aebbd0;--blue:#89cff0}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Figtree,system-ui,sans-serif;overflow-x:clip}
+#scene{display:block;width:100%;aspect-ratio:1200/520;max-height:56vh;object-fit:cover;object-position:50% 100%;background:#070b15}
+main{max-width:1240px;margin:auto;padding:18px max(16px,3vw) 40px;display:grid;gap:22px}
+header{display:flex;flex-wrap:wrap;gap:6px 24px;align-items:baseline;justify-content:space-between}
+h1{font-size:clamp(26px,4vw,38px);line-height:1.1;margin:0;font-weight:700}
+#clock{font-size:clamp(20px,3vw,28px);font-weight:600;font-variant-numeric:tabular-nums}
+#stage{color:var(--soft);margin:0;flex-basis:100%}
+h2{font-size:18px;margin:0 0 10px}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+button,select{font:inherit;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:8px;min-height:44px;padding:8px 14px;cursor:pointer}
+button:hover{border-color:var(--blue)}
+button[aria-pressed=true],#play{background:var(--blue);color:#0a1a26;border-color:var(--blue);font-weight:600}
+:focus-visible{outline:3px solid #fff;outline-offset:2px}
+input[type=range]{width:100%;height:44px;margin:0;accent-color:var(--blue);cursor:pointer}
+#parts{display:grid;gap:3px}
+#parts button{padding:8px 4px;font-size:14px;line-height:1.2;border-radius:4px}
+.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr));gap:12px 28px}
+label{display:grid;gap:2px}label span{display:flex;justify-content:space-between;gap:8px}output{color:var(--soft)}
+#ahead{display:block;width:100%;height:112px;border-radius:6px;background:#000}
+.note{color:var(--soft);font-size:14px;margin:8px 0 0;max-width:75ch}
+[hidden]{display:none!important}
+@media(max-width:600px){#parts{grid-template-columns:1fr 1fr!important}}
+</style></head><body>
+<canvas id="scene" width="1200" height="520" role="img" aria-label="House at night lit by the selected effect"></canvas>
+<main>
+<header><h1 id="name">House lights preview</h1><div id="clock"></div><p id="stage"></p></header>
+<section aria-label="Playback">
+	<div id="show"><input type="range" id="seek" min="0" max="1000" step="1" aria-label="Position in the show"><div id="parts"></div></div>
+	<div class="row" style="margin-top:12px">
+		<button id="play">Pause</button><button id="restart">Restart</button>
+		<select id="rate" aria-label="Playback speed"><option value="1">Real speed</option><option value="10">10x speed</option><option value="60">60x speed</option><option value="600">600x speed</option></select>
+		<button id="tune" aria-pressed="false">Play the tune</button>
+	</div>
+	<p class="note" id="warn">Midnight is a flashing scene. Pause before it if flashing lights affect you or someone nearby.</p>
+</section>
+<section><h2>Effect</h2><div class="row" id="effects"></div></section>
+<section><h2>Settings</h2><div class="cols">
+	<label id="sxl"><span><b id="sxn">Speed</b><output id="sxo"></output></span><input type="range" id="sx" min="0" max="255"></label>
+	<label id="ixl"><span><b id="ixn">Intensity</b><output id="ixo"></output></span><input type="range" id="ix" min="0" max="255"></label>
+	<label><span><b>Brightness</b><output id="brio"></output></span><input type="range" id="bri" min="1" max="255"></label>
+	<label id="cctl"><span><b>White temperature</b><output id="ccto"></output></span><input type="range" id="cct" min="0" max="255"></label>
+	<label><b>Channels</b><select id="cm"><option value="0">Color only</option><option value="1">White only</option><option value="2">Color + White</option></select></label>
+	<label><b>Floodlights per controller</b><select id="count"><option>1</option><option selected>2</option><option>3</option><option>4</option><option>6</option><option>8</option></select></label>
+</div></section>
+<section><h2 id="aheadt">Next 60 seconds</h2><canvas id="ahead" role="img" aria-label="Upcoming colors for each floodlight"></canvas>
+<p class="note">One row for each floodlight on a controller. Both controllers show the same pattern. The colors come from the firmware's own effect code; the house and the spread of the light are illustrations, and real fixtures will look different.</p></section>
+</main>
+<script>
+{
+const FX = /*EFFECTS*/[];
+const $ = id => document.getElementById(id);
+/*SCENE*/
+const FLASH = /*FLASH*/0, END = FLASH + 5 * 48e3; // midnight flashes and end of the song, ms
+// New Year show, ms relative to midnight. "w" is the share of the slider.
+const PARTS = [
+	{ n: 'Evening', a: -216e5, b: -1e4, w: 30, d: 'Colors change slowly and speed up through the night' },
+	{ n: 'Countdown', a: -1e4, b: 0, w: 14, d: 'A soft swell on every second, turning white for 3-2-1' },
+	{ n: 'Midnight', a: 0, b: FLASH, w: 16, d: `Alternating flashes for ${Math.round(FLASH / 1000)} seconds` },
+	{ n: 'Auld Lang Syne', a: FLASH, b: END, w: 26, d: '' },
+	{ n: 'Solid blue', a: END, b: END + 6e4, w: 14, d: 'Baby blue for the rest of January' }];
+const midnight = Date.UTC(new Date().getFullYear() + 1, 0, 1); // local time expressed as UTC
+const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const s = { fx: Math.max(0, FX.findIndex(e => e.name === 'House New Year')), bri: 200, cct: 127, cm: 0, count: 2, set: {} };
+try { const old = JSON.parse(localStorage.getItem('house-preview')); if (old) { const i = FX.findIndex(e => e.name === old.name); Object.assign(s, old); s.fx = i < 0 ? s.fx : i; } } catch {}
+const save = () => { try { localStorage.setItem('house-preview', JSON.stringify({ ...s, name: FX[s.fx].name })); } catch {} };
+let t = -25e3, elapsed = 0, playing = !calm, rate = 1, last = 0, wasm, audio = null, tune = false;
+const isShow = () => FX[s.fx].name === 'House New Year';
+const mine = () => s.set[FX[s.fx].name] ??= { sx: FX[s.fx].sx, ix: FX[s.fx].ix };
+
+function colors(clock, run) {
+	const m = mine(), n = +s.count, melt = FX[s.fx].name === 'House Snow Melt';
+	return lightColors(wasm.render(s.fx, clock, run, n, m.sx, m.ix, s.cm), n, s.bri / 255, s.cct, melt);
+}
+const drawHouse = createHouse($('scene')), drawScene = c => drawHouse([...c, ...c]);
+
+const ahead = $('ahead'), ag = ahead.getContext('2d');
+let drawn = 0;
+function drawAhead() {
+	const cols = 360, n = +s.count, span = 6e4 * (rate > 60 ? 60 : rate);
+	if (ahead.width !== cols || ahead.height !== n) { ahead.width = cols; ahead.height = n; }
+	for (let x = 0; x < cols; x++) colors(midnight + t + x / cols * span, elapsed + x / cols * span).forEach((c, i) => { ag.fillStyle = css(c); ag.fillRect(x, i, 1, 1); });
+	$('aheadt').textContent = span < 36e5 ? `Next ${span / 6e4 === 1 ? '60 seconds' : span / 6e4 + ' minutes'}` : 'Next hour';
+}
+ahead.style.imageRendering = 'pixelated';
+
+const place = ms => { let x = 0; for (const p of PARTS) { if (ms < p.b) return x + p.w * Math.max(0, (ms - p.a) / (p.b - p.a)); x += p.w; } return 100; };
+const time = x => { for (const p of PARTS) { if (x < p.w) return p.a + x / p.w * (p.b - p.a); x -= p.w; } return PARTS.at(-1).b; };
+const clockText = ms => new Date(midnight + ms).toLocaleTimeString('en-US', { timeZone: 'UTC', hour: 'numeric', minute: '2-digit', second: '2-digit' });
+function labels() {
+	if (isShow()) {
+		const part = PARTS.findLast(p => t >= p.a) || PARTS[0];
+		$('clock').textContent = clockText(Math.floor(t / 1000) * 1000);
+		$('stage').textContent = part.n === 'Auld Lang Syne' ? `The song in lights, time ${Math.min(5, 1 + Math.floor((t - part.a) / 48e3))} of 5` : part.d;
+		$('seek').value = place(t) * 10;
+		[...$('parts').children].forEach((b, i) => b.setAttribute('aria-pressed', PARTS[i] === part));
+	} else { $('clock').textContent = `${Math.floor(elapsed / 1000)} s`; $('stage').textContent = 'Both controllers show the same pattern'; }
+}
+
+// Optional tone for each note, to check that the lights follow the melody
+let heard = -1;
+function sound() {
+	if (!tune || !playing || rate !== 1 || !isShow() || t < FLASH || t >= END) { heard = -1; return; }
+	let into = (t - FLASH) % 48e3, note = 0;
+	while (into >= wasm.songLength(note)) into -= wasm.songLength(note++);
+	const id = Math.floor((t - FLASH) / 48e3) * 100 + note;
+	if (id === heard) return;
+	heard = id;
+	const o = audio.createOscillator(), v = audio.createGain(), now = audio.currentTime, end = now + (wasm.songLength(note) - into) / 1000;
+	o.type = 'triangle'; o.frequency.value = 261.63 * 2 ** (wasm.songNote(note) / 12);
+	v.gain.setValueAtTime(.0001, now); v.gain.exponentialRampToValueAtTime(.22, now + .03); v.gain.exponentialRampToValueAtTime(.002, end);
+	o.connect(v).connect(audio.destination); o.start(now); o.stop(end);
+}
+function paint(force) {
+	drawScene(colors(midnight + t, elapsed)); labels();
+	const now = performance.now();
+	if (force || now - drawn > 200) { drawn = now; drawAhead(); }
+}
+function frame(now) {
+	if (playing && last) { const step = Math.min(250, now - last) * rate; t += step; elapsed += step; paint(); sound(); }
+	last = now; requestAnimationFrame(frame);
+}
+
+function controls() {
+	const e = FX[s.fx], m = mine();
+	$('name').textContent = e.name;
+	$('show').hidden = $('warn').hidden = $('tune').hidden = !isShow();
+	if (e.name.endsWith('Preview')) $('warn').hidden = false;
+	[...$('effects').children].forEach((b, i) => b.setAttribute('aria-pressed', i === s.fx));
+	for (const [i, k] of ['sx', 'ix'].entries()) { $(k + 'l').hidden = !e.sliders[i]; $(k + 'n').textContent = e.sliders[i] || ''; $(k).value = m[k]; $(k + 'o').textContent = m[k]; }
+	if (e.sliders[1] === 'Midnight flash') $('ixo').textContent = `${m.ix <= 128 ? 1 + (m.ix >> 6) : 3 + Math.floor((m.ix - 128) * 6 / 127)} per second`;
+	for (const k of ['bri', 'cct', 'cm', 'count']) $(k).value = s[k];
+	$('brio').textContent = e.name === 'House Snow Melt' ? 'ignored, always 100%' : `${Math.round(s.bri / 2.55)}%`;
+	$('ccto').textContent = s.cct < 86 ? 'Warm' : s.cct > 170 ? 'Cool' : 'Neutral'; $('cctl').hidden = +s.cm === 0;
+	$('play').textContent = playing ? 'Pause' : 'Play';
+}
+const update = () => { save(); controls(); paint(true); };
+$('effects').innerHTML = FX.map(e => `<button>${e.name.replace('House ', '')}</button>`).join('');
+$('parts').innerHTML = PARTS.map(p => `<button>${p.n}</button>`).join('');
+$('parts').style.gridTemplateColumns = PARTS.map(p => `minmax(0,${p.w}fr)`).join(' ');
+[...$('effects').children].forEach((b, i) => b.onclick = () => { s.fx = i; elapsed = 0; if (isShow()) t = -25e3; update(); });
+[...$('parts').children].forEach((b, i) => b.onclick = () => { t = PARTS[i].a; heard = -1; update(); });
+$('seek').oninput = e => { t = time(e.target.value / 10); heard = -1; update(); };
+$('play').onclick = () => { playing = !playing; update(); };
+$('restart').onclick = () => { elapsed = 0; t = PARTS[0].a; update(); };
+$('rate').onchange = e => { rate = +e.target.value; update(); };
+$('tune').onclick = () => { tune = !tune; if (tune) { audio ??= new AudioContext(); audio.resume(); } $('tune').setAttribute('aria-pressed', tune); $('tune').textContent = tune ? 'Tune on' : 'Play the tune'; };
+for (const k of ['sx', 'ix']) $(k).oninput = e => { mine()[k] = +e.target.value; update(); };
+for (const k of ['bri', 'cct', 'cm', 'count']) $(k).oninput = e => { s[k] = +e.target.value; update(); };
+loadEffects().then(effects => { wasm = effects; update(); requestAnimationFrame(frame); })
+	.catch(error => { $('stage').textContent = `The effect code could not start: ${error.message}`; });
+}
+</script></body></html>

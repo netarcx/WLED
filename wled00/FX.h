@@ -392,8 +392,10 @@ extern byte realtimeMode;           // used in getMappedPixelIndex()
 #define FX_MODE_HOUSE_SHAMROCK         233
 #define FX_MODE_HOUSE_FESTIVE         234
 #define FX_MODE_HOUSE_SNOWMELT         235
+#define FX_MODE_HOUSE_NEWYEAR          236
+#define FX_MODE_HOUSE_NEWYEAR_PREVIEW  237
 // AI: end
-#define MODE_COUNT                     236
+#define MODE_COUNT                     238
 
 
 #define TRANSITION_FADE            0x00  // universal

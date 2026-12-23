@@ -17,11 +17,15 @@ The house has two ESP32 controllers, each driving two logical floodlights. Each
 floodlight contains RGB and independently temperature-adjustable white LEDs.
 This build retains Solid, Breathe, Fade, Colorloop, Rainbow, Chase, Colorful,
 Solid Pattern, Candle, Sunrise, Blends, and Slow Transition. It also adds
-14 slow house effects: Aurora, Ember, Winter, Holiday, Harvest, Celebration,
+14 animated house effects: Aurora, Ember, Winter, Holiday, Harvest, Celebration,
 Lantern, Moonlight, Spring, Lake, Autumn, Valentine, Shamrock, and Festive
 Gold. The effects use the synced WLED clock and repeat the same two-light
 pattern on each side; they do not create a four-position chase. Their Speed
 slider controls the cycle, and brightness and Channels remain adjustable.
+Every effect also moves: Aurora, Moonlight and Autumn drift, Ember, Harvest and
+Lantern flicker like a flame, Winter and Festive Gold twinkle, Holiday and Spring
+breathe in turns, Lake and Shamrock ripple, Celebration bursts, and Valentine
+beats slightly like a heart. Only Snow Melt and the end of New Year are steady.
 Use Color only for pure colored light; White only or Color + White enables the
 tunable-white output. Lantern and Moonlight are intended for White only, but
 also have an RGB fallback when Color only is selected.
@@ -55,6 +59,37 @@ configured, but the example hardware configuration has it **disabled**. The
 effect cannot sense snow or temperature and has no timer, and whether it keeps
 the lenses clear depends on the fixtures.
 
+### New Year's Eve
+
+**House New Year** (effect ID `236`) follows the controller's local clock:
+
+| Time | Show |
+|---|---|
+| Until 18:00 on December 31 | Slow color cycle, about one per minute |
+| 18:00 to 23:59:50 | The colors gradually speed up to a 10 second cycle |
+| Last 10 seconds | A soft swell on every second, gold and then white for 3-2-1 |
+| Midnight, about 6 seconds | Alternating flashes in random-looking colors |
+| Next 4 minutes | Auld Lang Syne as a gentle baby blue swell, played 5 times |
+| Rest of January | Solid baby blue |
+
+Enable **Get time from NTP server** and set the time zone in **Config → Time &
+Macros** on **both** controllers. Without this, midnight is at the wrong time. Use
+Channels: Color only. The effect must already be selected before midnight.
+**House New Year Preview** (ID `237`) plays the show on demand, starting 30 seconds
+before a pretend midnight.
+
+The **Midnight flash** slider sets 1 to 9 flashes per second for each light. The
+middle is 3; faster flashing can trigger seizures in people with photosensitive
+epilepsy, including passers-by.
+
+### Preview effects without flashing
+
+Open [the preview page](tools/house-preview/preview.html) in a browser to watch every
+house effect on a drawing of a house and to jump to any part of the New Year show. It
+runs the effect code from `FX.cpp` compiled for the browser, so run
+[build.js](tools/house-preview/build.js) again after changing an effect. The house and
+the spread of the light are illustrations.
+
 ### Home Assistant and house scenes
 
 Home Assistant's [native WLED integration](https://www.home-assistant.io/integrations/wled/)
@@ -66,7 +101,36 @@ temperature. Directly selecting an effect keeps the current channel mode.
 Capabilities reported to Home Assistant depend on the selected mode; if its
 controls do not reflect a new mode, refresh or reload the integration.
 
-[House scene commands](tools/paired-floods/house-scenes.json) contains 16
+**Live house card.** [house-lights-card.js](tools/home-assistant/house-lights-card.js)
+draws the house with the current effects. Both controllers need revision 13 with NTP on.
+
+1. Copy the card to `config/www/` and add `/local/house-lights-card.js` as a
+   JavaScript module under **Settings → Dashboards → Resources**.
+2. Copy [house_lights.yaml](tools/home-assistant/house_lights.yaml) to
+   `config/packages/`, set the two addresses, and enable packages in
+   `configuration.yaml`. Restart Home Assistant.
+3. Add a manual card. `light` is optional and makes changes show faster. `lights` is the
+   number of connected floodlights, for a controller that is set up for more:
+
+```yaml
+type: custom:house-lights-card
+controllers:
+  - name: Left
+    sensor: sensor.house_lights_1
+    light: light.your_left_wled_light
+    lights: 2
+  - name: Right
+    sensor: sensor.house_lights_2
+    light: light.your_right_wled_light
+    lights: 2
+```
+
+The card is calculated from the controllers' settings, which Home Assistant reads
+every 5 seconds. It is not a camera or a measurement of the light output. Effects
+outside the house set show only their main color. `build.js` in
+`tools/house-preview` regenerates the card, so copy it again after changing an effect.
+
+[House scene commands](tools/paired-floods/house-scenes.json) contains 18
 suggested looks, including a steady warm-white Welcome Home and seasonal and
 holiday options. They are examples, not automatically installed presets:
 
@@ -100,10 +164,11 @@ curl -X POST -H 'Content-Type: application/json' \
   http://CONTROLLER_IP/json/state
 ```
 
-Current build: **17.0.0-devV5-paired.10**, numeric build ID **2612231**.
+Current build: **17.0.0-devV5-paired.13**, numeric build ID **2612234**.
 After flashing, verify this version in **Info** or `/json/info` and refresh the
 browser. Uploading the firmware preserves the controller's saved configuration.
-Revision 10 improves unattended recovery: the controller reboots itself if its
+Revision 13 reports the effect clock for the live house card and fixes New Year colors
+more than 24 days before midnight. Revision 12 adds motion to every house effect and shortens the midnight flashes of House New Year, added in revision 11. Revision 10 improves unattended recovery: the controller reboots itself if its
 main loop hangs for 30 seconds, if memory stays critically low, or once if a
 working Wi-Fi connection stays lost for 30 minutes. It then starts with its boot
 preset or power-on setting, not the previous scene. It also keeps Home Assistant
@@ -181,7 +246,7 @@ npm run build
 pio run -e esp32dev
 ```
 
-The OTA binary is `build_output/release/WLED_17.0.0-devV5-paired.10_ESP32.bin`.
+The OTA binary is `build_output/release/WLED_17.0.0-devV5-paired.13_ESP32.bin`.
 `npm test` also runs the production output-driver code on the host, using an
 in-memory transport and address/undefined-behavior sanitizers when `g++` is
 available. It checks channel mapping, RGB-only chases, temperature, readback,

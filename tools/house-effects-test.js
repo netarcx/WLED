@@ -21,7 +21,7 @@ test('house effects are visible in each channel mode and repeat for the same clo
     assert.ok(from >= 0 && to > from, `Missing ${signature}`);
     return text.slice(from, to + 2);
   };
-  const start = source.indexOf('static void houseWash(');
+  const start = source.indexOf('enum class HouseMotion');
   const end = source.indexOf('static const char _data_FX_HOUSE_AURORA', start);
   assert.ok(start >= 0 && end > start);
   const harness = `
@@ -31,7 +31,7 @@ test('house effects are visible in each channel mode and repeat for the same clo
 #include <cstdint>
 #include <vector>
 #include "paired_rgbw.h"
-struct Segment { uint8_t speed = 25; std::vector<uint32_t> pixels = {0, 0};
+struct Segment { uint8_t speed = 25, intensity = 128; std::vector<uint32_t> pixels = {0, 0};
   void setPixelColor(unsigned i, uint32_t color) { pixels.at(i) = color; } } segment;
 struct Strip { uint32_t now = 0; } strip;
 #define SEGMENT segment
@@ -59,13 +59,13 @@ int main() {
   // Each effect must remain visible across its entire cycle in color and white mode.
   // A weak nonzero value can become nearly black after gamma correction.
   segment.speed = 25;
-  const uint32_t brightnessPeriod = 12000U + (255U - segment.speed) * 200U;
+  const uint32_t brightnessPeriod = 6000U + (255U - segment.speed) * 60U;
   for (auto effect : effects) for (unsigned step = 0; step < 128; step++) {
     strip.now = uint64_t(brightnessPeriod) * step / 128; effect();
     for (uint32_t pixel : segment.pixels) {
       unsigned r = (pixel >> 16) & 255, g = (pixel >> 8) & 255, b = pixel & 255;
-      assert(std::max({r, g, b}) >= 200);
-      assert((PairedRgbw::segmentColor(pixel, PairedRgbw::WHITE_ONLY, true) >> 24) >= 125);
+      assert(std::max({r, g, b}) >= 130);
+      assert((PairedRgbw::segmentColor(pixel, PairedRgbw::WHITE_ONLY, true) >> 24) >= 120);
     }
   }
   // Adjacent frames across the shared clock wrap should have nearly the
@@ -82,21 +82,127 @@ int main() {
       }
     }
   }
-  // Check that speed still controls a complete cycle with visible motion.
-  for (unsigned speed : {0U, 25U, 255U}) {
-    segment.speed = speed;
-    uint32_t period = 12000U + (255U - speed) * 200U;
-    strip.now = 0; mode_houseHoliday(); auto start = segment.pixels;
-    strip.now = period; mode_houseHoliday();
-    for (unsigned pixel = 0; pixel < start.size(); pixel++) {
-      for (unsigned shift = 0; shift < 32; shift += 8) {
-        int a = (start[pixel] >> shift) & 255;
-        int b = (segment.pixels[pixel] >> shift) & 255;
-        assert(std::abs(a - b) <= 16);
+  // New Year: calendar, countdown on the second, flash limits, song repeats and final color.
+  {
+    constexpr uint32_t MIDNIGHT = 1798761600; // 2027-01-01 00:00:00 as local seconds
+    assert(newYearOffset(MIDNIGHT, 0) == 0);
+    assert(newYearOffset(MIDNIGHT - 1, 250) == -750);
+    assert(newYearOffset(MIDNIGHT + 60, 5) == 60005);
+    assert(newYearOffset(MIDNIGHT + 31 * 86400, 0) == -334LL * 86400000); // February counts down again
+    assert(newYearOffset(1830297600 - 1, 0) == -1000); // 2028
+    assert(newYearOffset(1861920000 - 1, 0) == -1000); // 2029, after a leap year
+    constexpr int64_t NIGHT = 21600000;
+    auto at = [](int64_t ms) { houseNewYear(ms, NIGHT, 60000, 10000); return segment.pixels; };
+    auto peak = [](uint32_t c) { return std::max({(c >> 16) & 255, (c >> 8) & 255, c & 255}); };
+    segment.speed = 128; segment.intensity = 128;
+    // Colors never jump, stay bright, and move faster late in the night.
+    auto motion = [&](int64_t from) {
+      unsigned total = 0; auto last = at(from);
+      for (int64_t ms = from + 20; ms <= from + 4000; ms += 20) {
+        auto next = at(ms);
+        for (unsigned p = 0; p < 2; p++) {
+          assert(peak(next[p]) == 255);
+          for (unsigned s = 0; s < 24; s += 8) {
+            int step = std::abs(int((next[p] >> s) & 255) - int((last[p] >> s) & 255));
+            assert(step <= 8); total += step;
+          }
+        }
+        last = next;
       }
+      return total;
+    };
+    const unsigned slow = motion(-NIGHT - 2000), middle = motion(-NIGHT / 2), fast = motion(-15000);
+    assert(slow < middle && middle < fast && fast > slow * 4 && fast < slow * 8);
+    for (int64_t day = 1; day <= 334; day++) motion(-day * 86400000 + 1234567); // no countdown on any other day
+    motion(-2 * NIGHT - 4294967295LL); // the longest offset without a valid clock
+    for (int second = -9; second < 0; second++) { // swells peak on the second and dip between
+      auto hit = at(second * 1000), dip = at(second * 1000 + 500);
+      assert(peak(hit[0]) >= 250 && hit[0] == hit[1]);
+      assert(peak(dip[0]) >= 140 && peak(dip[0]) <= 160 && dip[0] == dip[1]);
     }
-    strip.now = period / 4; mode_houseHoliday();
-    assert(segment.pixels != start);
+    auto previous = at(-12000);
+    for (int ms = -11990; ms < 0; ms += 10) { // no abrupt steps from the party colors to midnight
+      auto next = at(ms);
+      for (unsigned p = 0; p < 2; p++) for (unsigned s = 0; s < 24; s += 8)
+        assert(std::abs(int((next[p] >> s) & 255) - int((previous[p] >> s) & 255)) <= 9);
+      previous = next;
+    }
+    for (unsigned intensity : {0U, 128U, 255U}) {
+      segment.intensity = intensity;
+      unsigned flashes[2] = {}; bool lit[2] = {};
+      for (int ms = 0; ms < 6250; ms++) {
+        auto now = at(ms);
+        assert(!now[0] != !now[1]); // exactly one of the two is lit
+        for (unsigned p = 0; p < 2; p++) { if (now[p] && !lit[p]) flashes[p]++; lit[p] = now[p]; }
+      }
+      const unsigned expected = intensity == 0 ? 6 : intensity == 128 ? 18 : 56; // 1, 3 and 9 per second
+      for (unsigned count : flashes) assert(count >= expected && count <= expected + 1);
+    }
+    unsigned eighths = 0;
+    for (auto &note : NY_SONG) eighths += note[1];
+    assert(eighths == 128 && NY_END_MS == 6250 + 5 * 48000);
+    for (int ms = 0; ms < 48000; ms += 7) {
+      auto first = at(6250 + ms);
+      for (int repeat = 1; repeat < 5; repeat++) assert(at(6250 + repeat * 48000 + ms) == first);
+      for (uint32_t c : first) assert((c & 255) > ((c >> 8) & 255) && ((c >> 8) & 255) > ((c >> 16) & 255) && peak(c) >= 90);
+    }
+    const std::vector<uint32_t> blue = {RGBW32(105,200,225,0), RGBW32(105,200,225,0)};
+    // The song stays subtle: no abrupt steps, moderate contrast, and a smooth fade to the solid color.
+    unsigned low = 255, high = 0;
+    auto last = at(6250);
+    for (int64_t ms = 6260; ms < NY_END_MS + 4000; ms += 10) {
+      auto next = at(ms);
+      for (unsigned p = 0; p < 2; p++) {
+        assert(std::abs(int(next[p] & 255) - int(last[p] & 255)) <= 6);
+        if (ms < NY_END_MS) { low = std::min(low, unsigned(next[p] & 255)); high = std::max(high, unsigned(next[p] & 255)); }
+      }
+      last = next;
+    }
+    assert(low >= 130 && high <= 210 && high - low >= 40);
+    assert(at(NY_END_MS) != blue && at(NY_END_MS + 3000) == blue && at(30LL * 86400000) == blue);
+    // Preview uses the same show with a compressed evening
+    houseNewYear(-30000, 30000, 10000, 2500); assert(peak(segment.pixels[0]) == 255);
+  }
+  // Valentine: two slight swells in every second on both lights, the first one stronger, without jumps.
+  {
+    segment.speed = 25;
+    std::vector<unsigned> red;
+    for (uint32_t ms = 0; ms < 3000; ms++) {
+      strip.now = 5000000 + ms; mode_houseValentine();
+      red.push_back((segment.pixels[0] >> 16) & 255);
+      assert(std::abs(int(red.back()) - int((segment.pixels[1] >> 16) & 255)) <= 1);
+      assert(red.back() >= 215);
+      if (ms) assert(std::abs(int(red[ms]) - int(red[ms - 1])) <= 2);
+    }
+    unsigned strong = 0, weak = 0;
+    for (unsigned ms = 1; ms < red.size(); ms++) {
+      if (red[ms - 1] < 250 && red[ms] >= 250) strong++;
+      if (red[ms - 1] < 235 && red[ms] >= 235) weak++;
+    }
+    assert(strong == 3 && weak == 6);
+  }
+  // Every house effect except Snow Melt visibly moves within any six seconds, without abrupt steps.
+  // Compare light after the gamma correction used on the controllers.
+  {
+    auto light = [](uint32_t c) { double sum = 0; for (unsigned s = 0; s < 24; s += 8) sum += std::pow(((c >> s) & 255) / 255.0, 2.8); return sum; };
+    auto travel = [&](void (*effect)(), uint32_t from) {
+      double total = 0; strip.now = from; effect(); auto last = segment.pixels;
+      for (uint32_t ms = 20; ms <= 6000; ms += 20) {
+        strip.now = from + ms; effect();
+        for (unsigned p = 0; p < 2; p++) {
+          total += std::fabs(light(segment.pixels[p]) - light(last[p]));
+          for (unsigned s = 0; s < 32; s += 8) assert(std::abs(int((segment.pixels[p] >> s) & 255) - int((last[p] >> s) & 255)) <= 14);
+        }
+        last = segment.pixels;
+      }
+      return total;
+    };
+    for (auto effect : effects) {
+      segment.speed = 25;
+      for (uint32_t from : {0U, 7000U, 100000U, 987654U}) assert(effect == mode_houseSnowMelt ? travel(effect, from) == 0 : travel(effect, from) >= 0.8);
+    }
+    segment.speed = 0; const double slow = travel(mode_houseHoliday, 0);
+    segment.speed = 255; assert(travel(mode_houseHoliday, 0) > slow * 1.5);
   }
 }
 `;

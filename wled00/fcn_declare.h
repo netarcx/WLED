@@ -225,6 +225,8 @@ void handleNetworkTime();
 // void sendNTPPacket();    // local function, only used in ntp.cpp
 // bool checkNTPResponse(); // local function, only used in ntp.cpp
 void updateLocalTime();
+uint32_t toLocalSeconds(uint32_t utc); // apply the configured timezone and offset, main loop only
+extern int32_t localOffset; // the current offset, safe to read from the web server task
 void getTimeString(char* out);
 bool checkCountdown();
 void setCountdown();
