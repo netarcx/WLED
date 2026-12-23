@@ -71,6 +71,7 @@ static bool bufferedFind(const char *target, bool fromStart = true) {
 
   while (f.position() < f.size() -1) {
     size_t bufsize = f.read(buf, FS_BUFSIZE); // better to use size_t instead if uint16_t
+    if (bufsize == 0) return false; // read error, the position would never advance
     size_t count = 0;
     while (count < bufsize) {
       if(buf[count] != target[index])
@@ -112,6 +113,7 @@ static bool bufferedFindSpace(size_t targetLen, bool fromStart = true) {
 
   while (f.position() < f.size() -1) {
     size_t bufsize = f.read(buf, FS_BUFSIZE);
+    if (bufsize == 0) return false; // read error, the position would never advance
     size_t count = 0;
 
     while (count < bufsize) {
@@ -154,6 +156,7 @@ static bool bufferedFindObjectEnd() {
 
   while (f.position() < f.size() -1) {
     size_t bufsize = f.read(buf, FS_BUFSIZE); // better to use size_t instead of uint16_t
+    if (bufsize == 0) return false; // read error, the position would never advance
     size_t count = 0;
 
     while (count < bufsize) {

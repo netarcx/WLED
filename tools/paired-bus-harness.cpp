@@ -3,6 +3,7 @@
 // the real Bus/BusConfig declarations, BusDigital methods and channel ordering.
 #include <algorithm>
 #include <cassert>
+#include <cstdint>
 #include <cstdlib>
 #include <cstring>
 #include <iostream>
@@ -110,9 +111,10 @@ static uint32_t at(unsigned index, uint8_t order = COL_ORDER_BRG) {
 
 // Exercise the real Segment conversion and real 1D compositor on a host canvas.
 constexpr uint8_t FX_MODE_STATIC = 0;
+constexpr uint8_t FX_MODE_HOUSE_SNOWMELT = 235;
 struct TestSegment {
   int start = 0, stop = 4, offset = 0;
-  bool reverse = false;
+  bool reverse = false, freeze = false;
   uint8_t mode = 0, outputMode = 0, _capabilities = SEG_CAPABILITY_PAIRED;
   std::vector<uint32_t> pixels = std::vector<uint32_t>(4);
   // @SEGMENT_OUTPUT@
@@ -219,6 +221,40 @@ int main() {
     solid._capabilities = SEG_CAPABILITY_RGB | SEG_CAPABILITY_W;
     renderSegment(solid,canvas,modes,ccts);
     assert(W(canvas[0]) == 0 && modes[0] == PairedRgbw::UNFILTERED); // ordinary RGBW outputs retain their behavior
+    Bus::setOutputMode(PairedRgbw::COLOR_WHITE);
+  }
+
+  // Snow Melt drives all five emitters fully whatever the brightness, channel
+  // mode or temperature, but honors off, ABL, black and externally set pixels.
+  {
+    const uint32_t bothWhites = RGBW32(0,255,255,0);
+    TestSegment melt;
+    melt.mode = FX_MODE_HOUSE_SNOWMELT;
+    std::fill(melt.pixels.begin(),melt.pixels.end(),0xFFFFFFFF);
+    for (uint8_t channels = 0; channels < 3; channels++) for (unsigned temp : {0U,127U,255U}) for (unsigned bri : {1U,64U,255U}) {
+      BusDigital bus(config());
+      uint32_t canvas[4] = {};
+      uint8_t modes[4] = {}, ccts[4] = {};
+      melt.outputMode = channels;
+      renderSegment(melt,canvas,modes,ccts);
+      bus.setBrightness(bri); Bus::setCCT(temp);
+      for (unsigned i = 0; i < 4; i++) {
+        Bus::setOutputMode(modes[i]); bus.setPixelColor(i,canvas[i]);
+        assert(at(2*i) == RGBW32(255,255,255,0) && at(2*i+1) == bothWhites);
+      }
+      bus.estimateCurrent();
+      assert(bus.getUsedCurrent() == 448); // 4 x 110 mA plus standby
+      bus.setCurrentLimit(200); bus.applyBriLimit(0);
+      assert(bus.getUsedCurrent() == 200 && G(at(1)) < 128);
+      bus.setPixelColor(0,0);
+      assert(at(0) == 0 && at(1) == 0);
+      bus.setBrightness(0); bus.setPixelColor(1,canvas[1]);
+      assert(at(2) == 0 && at(3) == 0);
+    }
+    melt.freeze = true;
+    assert(melt.getOutputMode() == melt.outputMode);
+    assert(!PairedRgbw::validMode(PairedRgbw::FULL_OUTPUT));
+    Bus::setCCT(0);
     Bus::setOutputMode(PairedRgbw::COLOR_WHITE);
   }
 
@@ -386,6 +422,6 @@ int main() {
   }
   { auto cfg = config(); cfg.count = UINT16_MAX; BusDigital bus(cfg); assert(!bus.isOk()); }
   { auto cfg = config(); cfg.count = MAX_LEDS_PER_BUS / 2 + 1; BusDigital bus(cfg); assert(!bus.isOk()); }
-  std::cout << "Paired output checks passed: chase, 360 channel/order combinations, CCT endpoints/mix, readback, skip/reverse, ABL, zero brightness, channel modes, segment compositor, live bounds and GPIO/allocation recovery\n";
+  std::cout << "Paired output checks passed: chase, 360 channel/order combinations, CCT endpoints/mix, readback, skip/reverse, ABL, zero brightness, channel modes, snow melt, segment compositor, live bounds and GPIO/allocation recovery\n";
 }
 // AI: end

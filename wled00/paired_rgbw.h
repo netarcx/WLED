@@ -13,6 +13,9 @@ namespace PairedRgbw {
   constexpr uint8_t COLOR_ONLY = 0;
   constexpr uint8_t WHITE_ONLY = 1;
   constexpr uint8_t COLOR_WHITE = 2;
+  // Every emitter at full drive. Internal to the Snow Melt effect: validMode() rejects
+  // it, so the API, presets and sync cannot select it as a channel mode.
+  constexpr uint8_t FULL_OUTPUT = 3;
   constexpr uint8_t UNFILTERED = 255; // pixels belonging to ordinary output types
 
   constexpr bool validMode(int mode) { return mode >= COLOR_ONLY && mode <= COLOR_WHITE; }

@@ -11,11 +11,108 @@
 
 # Personal fork: paired RGB+CCT floodlights
 
-Current build: **17.0.0-devV5-paired.4**, numeric build ID **2610154**.
+## Four-floodlight house effects
+
+The house has two ESP32 controllers, each driving two logical floodlights. Each
+floodlight contains RGB and independently temperature-adjustable white LEDs.
+This build retains Solid, Breathe, Fade, Colorloop, Rainbow, Chase, Colorful,
+Solid Pattern, Candle, Sunrise, Blends, and Slow Transition. It also adds
+14 slow house effects: Aurora, Ember, Winter, Holiday, Harvest, Celebration,
+Lantern, Moonlight, Spring, Lake, Autumn, Valentine, Shamrock, and Festive
+Gold. The effects use the synced WLED clock and repeat the same two-light
+pattern on each side; they do not create a four-position chase. Their Speed
+slider controls the cycle, and brightness and Channels remain adjustable.
+Use Color only for pure colored light; White only or Color + White enables the
+tunable-white output. Lantern and Moonlight are intended for White only, but
+also have an RGB fallback when Color only is selected.
+
+Install the same build on both controllers. Enable Wi-Fi Sync sending on the
+controller used to change the effect, and enable matching Sync groups and
+receiving brightness, color, and effects on the other controller. Each
+controller must already be configured for its own two floodlights and GPIO.
+The fork adds a private, optional Wi-Fi Sync packet trailer to synchronize the
+Channels selection; older firmware ignores it, and this extension is not sent
+over ESP-NOW. Sync does not itself configure hardware or guarantee frame-perfect
+timing. Random built-in effects can still differ between controllers.
+
+Effect IDs for retained effects remain unchanged. Removed effect IDs are
+reserved, so old presets that use them can select a different available effect
+when loaded; review and resave affected presets. Save a configuration and
+preset backup before installing the build on either controller.
+
+### Snow Melt
+
+**House Snow Melt** (effect ID `235`) holds red, green, blue, warm white and cool
+white at 100% on every floodlight, to put as much heat as possible into the
+fixtures during snow. It ignores the brightness slider, Channels, temperature and
+gamma; turning the light off still works. The previous brightness and Channels
+apply again when another effect is selected. Realtime input is not overridden.
+
+This is the highest load the lights can draw: other modes normally share one
+white level between warm and cool. Confirm that the power supply and wiring are
+rated for all five channels at once. The current limiter still applies if it is
+configured, but the example hardware configuration has it **disabled**. The
+effect cannot sense snow or temperature and has no timer, and whether it keeps
+the lenses clear depends on the fixtures.
+
+### Home Assistant and house scenes
+
+Home Assistant's [native WLED integration](https://www.home-assistant.io/integrations/wled/)
+can control effects, brightness and presets. The fork-specific Channels
+selector is not part of that integration, and Home Assistant does not provide
+independent RGB and tunable-white controls for this hybrid output. Use WLED
+presets to select a complete look with its intended channel mode and color
+temperature. Directly selecting an effect keeps the current channel mode.
+Capabilities reported to Home Assistant depend on the selected mode; if its
+controls do not reflect a new mode, refresh or reload the integration.
+
+[House scene commands](tools/paired-floods/house-scenes.json) contains 16
+suggested looks, including a steady warm-white Welcome Home and seasonal and
+holiday options. They are examples, not automatically installed presets:
+
+1. Back up existing WLED presets, install this build on both controllers, and
+   configure one selected segment covering the two floodlights on each.
+2. Apply a scene's `state` object to the controller Home Assistant will control
+   through `POST /json/state`, then create a preset in its WLED interface using
+   **Use current state**. Give it the scene's `name`; leave brightness and
+   segment bounds out of the saved preset. Repeat for the desired looks. Do not
+   upload the whole JSON file as `presets.json`, which replaces existing presets.
+3. Enable Sync sending for direct/API changes on that controller, and enable
+   the same receive group plus brightness, color and effects on the other.
+   In Home Assistant, turn on the light first, then select the saved preset
+   using the integration's preset select entity. Presets saved without
+   brightness do not turn on a light that is off. Only the sending controller
+   needs those presets for this arrangement.
+
+The examples leave global brightness unchanged, allowing Home Assistant to
+set it independently. They target segment 0 and do not change segment bounds,
+GPIO, relay configuration or Wi-Fi. Tune the brightness to the house and
+neighbors after installing; their apparent brightness depends on the modules.
+A preset sets the white channel and CCT explicitly. Loading one does not
+create a Home Assistant scene or install any automation.
+
+For example, replace `CONTROLLER_IP` with the sending controller's address to
+apply the Welcome Home scene before saving it in the WLED interface:
+
+```sh
+curl -X POST -H 'Content-Type: application/json' \
+  -d '{"on":true,"transition":50,"seg":{"id":0,"fx":0,"sx":20,"cm":1,"cct":28,"col":[[0,0,0,180]]}}' \
+  http://CONTROLLER_IP/json/state
+```
+
+Current build: **17.0.0-devV5-paired.10**, numeric build ID **2612231**.
 After flashing, verify this version in **Info** or `/json/info` and refresh the
 browser. Uploading the firmware preserves the controller's saved configuration.
-Revision 4 fixes loading a freshly saved preset while its UI cache still
-contains temporary placeholder text. Such entries now load by preset ID.
+Revision 10 improves unattended recovery: the controller reboots itself if its
+main loop hangs for 30 seconds, if memory stays critically low, or once if a
+working Wi-Fi connection stays lost for 30 minutes. It then starts with its boot
+preset or power-on setting, not the previous scene. It also keeps Home Assistant
+connected through brief memory shortages and stops malformed packets blocking
+sync. `/json/info` now reports `resetReason` and `maxalloc`.
+Revision 9 adds House Snow Melt. Revision 8 increases the house effect levels so brightness can be controlled
+with the normal brightness slider. Revision 7 fixes sync packet handling and keeps house effects continuous when
+the synchronized clock wraps. Revision 4 fixed loading a freshly saved preset
+while its UI cache still contains temporary placeholder text.
 
 This fork adds **Paired SK6812 RGB+CCT** (LED type `35`). WLED sees one pixel
 per floodlight; the driver sends RGB to physical address `2*n` and tunable white
@@ -84,7 +181,7 @@ npm run build
 pio run -e esp32dev
 ```
 
-The OTA binary is `build_output/release/WLED_17.0.0-devV5-paired.4_ESP32.bin`.
+The OTA binary is `build_output/release/WLED_17.0.0-devV5-paired.10_ESP32.bin`.
 `npm test` also runs the production output-driver code on the host, using an
 in-memory transport and address/undefined-behavior sanitizers when `g++` is
 available. It checks channel mapping, RGB-only chases, temperature, readback,
@@ -101,9 +198,9 @@ survived save/reload. A persistent WebSocket smoke test exercised 217 selectable
 effect IDs in each channel mode (651 cases), with no firmware errors or reboot;
 four reserved IDs were skipped. White-only Peek frames were checked for grayscale.
 These brief tests cover the two-pixel setup, including normal fallbacks; they do
-not verify genuine matrix rendering or microphone input. Revision 4 keeps the
-same renderer; its preset-cache UI fix was tested in the browser, and the new
-binary still needs flashing.
+not verify genuine matrix rendering or microphone input. Revision 4 kept the same renderer and its preset-cache UI fix was tested in
+the browser. Revisions 5–8 add house effects and a Wi-Fi Sync extension and improve sync
+packet handling; these changes have not yet been verified on the controllers.
 GitHub Actions are disabled on this personal fork, and no upstream PR is planned.
 
 # Welcome to WLED! ✨

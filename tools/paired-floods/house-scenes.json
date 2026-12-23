@@ -1,0 +1,249 @@
+[
+  {
+    "name": "Welcome Home",
+    "description": "Steady warm white for ordinary evenings.",
+    "state": {
+      "on": true,
+      "transition": 50,
+      "seg": {
+        "id": 0,
+        "fx": 0,
+        "sx": 20,
+        "cm": 1,
+        "cct": 28,
+        "col": [
+          [
+            0,
+            0,
+            0,
+            180
+          ]
+        ]
+      }
+    }
+  },
+  {
+    "name": "Soft Lantern",
+    "description": "A subtle warm white glow.",
+    "state": {
+      "on": true,
+      "transition": 50,
+      "seg": {
+        "id": 0,
+        "fx": 227,
+        "sx": 20,
+        "cm": 1,
+        "cct": 28
+      }
+    }
+  },
+  {
+    "name": "Moonlight",
+    "description": "A quiet, cooler white glow.",
+    "state": {
+      "on": true,
+      "transition": 50,
+      "seg": {
+        "id": 0,
+        "fx": 228,
+        "sx": 20,
+        "cm": 1,
+        "cct": 76
+      }
+    }
+  },
+  {
+    "name": "Northern Lights",
+    "description": "Slow green and violet, inspired by the aurora.",
+    "state": {
+      "on": true,
+      "transition": 50,
+      "seg": {
+        "id": 0,
+        "fx": 221,
+        "sx": 30,
+        "cm": 0,
+        "cct": 28
+      }
+    }
+  },
+  {
+    "name": "Fireside",
+    "description": "A soft amber glow.",
+    "state": {
+      "on": true,
+      "transition": 50,
+      "seg": {
+        "id": 0,
+        "fx": 222,
+        "sx": 25,
+        "cm": 0,
+        "cct": 28
+      }
+    }
+  },
+  {
+    "name": "Winter Evening",
+    "description": "A cool blue and white wash.",
+    "state": {
+      "on": true,
+      "transition": 50,
+      "seg": {
+        "id": 0,
+        "fx": 223,
+        "sx": 25,
+        "cm": 2,
+        "cct": 76
+      }
+    }
+  },
+  {
+    "name": "Spring Garden",
+    "description": "Gentle rose and green.",
+    "state": {
+      "on": true,
+      "transition": 50,
+      "seg": {
+        "id": 0,
+        "fx": 229,
+        "sx": 25,
+        "cm": 0,
+        "cct": 28
+      }
+    }
+  },
+  {
+    "name": "Lake Evening",
+    "description": "Deep blue and teal.",
+    "state": {
+      "on": true,
+      "transition": 50,
+      "seg": {
+        "id": 0,
+        "fx": 230,
+        "sx": 25,
+        "cm": 0,
+        "cct": 28
+      }
+    }
+  },
+  {
+    "name": "Autumn Leaves",
+    "description": "Rust and amber.",
+    "state": {
+      "on": true,
+      "transition": 50,
+      "seg": {
+        "id": 0,
+        "fx": 231,
+        "sx": 25,
+        "cm": 0,
+        "cct": 28
+      }
+    }
+  },
+  {
+    "name": "Valentine",
+    "description": "Muted red and rose.",
+    "state": {
+      "on": true,
+      "transition": 50,
+      "seg": {
+        "id": 0,
+        "fx": 232,
+        "sx": 25,
+        "cm": 0,
+        "cct": 28
+      }
+    }
+  },
+  {
+    "name": "St Patricks Day",
+    "description": "A soft green wash.",
+    "state": {
+      "on": true,
+      "transition": 50,
+      "seg": {
+        "id": 0,
+        "fx": 233,
+        "sx": 25,
+        "cm": 0,
+        "cct": 28
+      }
+    }
+  },
+  {
+    "name": "Fourth of July",
+    "description": "A slow red, white and blue wash.",
+    "state": {
+      "on": true,
+      "transition": 50,
+      "seg": {
+        "id": 0,
+        "fx": 226,
+        "sx": 45,
+        "cm": 2,
+        "cct": 76
+      }
+    }
+  },
+  {
+    "name": "Halloween",
+    "description": "Amber and violet.",
+    "state": {
+      "on": true,
+      "transition": 50,
+      "seg": {
+        "id": 0,
+        "fx": 225,
+        "sx": 30,
+        "cm": 0,
+        "cct": 28
+      }
+    }
+  },
+  {
+    "name": "Christmas",
+    "description": "Slow red and green.",
+    "state": {
+      "on": true,
+      "transition": 50,
+      "seg": {
+        "id": 0,
+        "fx": 224,
+        "sx": 30,
+        "cm": 0,
+        "cct": 28
+      }
+    }
+  },
+  {
+    "name": "Festive Gold",
+    "description": "Warm golden tones for celebrations.",
+    "state": {
+      "on": true,
+      "transition": 50,
+      "seg": {
+        "id": 0,
+        "fx": 234,
+        "sx": 25,
+        "cm": 0,
+        "cct": 28
+      }
+    }
+  },
+  {
+    "name": "Snow Melt",
+    "description": "Every LED at full power to help keep the lenses clear. Ignores the brightness slider.",
+    "state": {
+      "on": true,
+      "transition": 0,
+      "seg": {
+        "id": 0,
+        "fx": 235,
+        "cm": 2,
+        "cct": 127
+      }
+    }
+  }
+]

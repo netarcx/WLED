@@ -7,7 +7,7 @@
  */
 
 // version code in format yymmddb (b = daily build)
-#define VERSION 2610154
+#define VERSION 2612231
 
 //uncomment this if you have a "my_config.h" file you'd like to use
 //#define WLED_USE_MY_CONFIG
@@ -61,9 +61,12 @@
 //#define WLED_DEBUG_FS
 
 #ifndef WLED_WATCHDOG_TIMEOUT
-  // 3 seconds should be enough to detect a lockup
-  // define WLED_WATCHDOG_TIMEOUT=0 to disable watchdog, default
-  #define WLED_WATCHDOG_TIMEOUT 0
+  // seconds without a completed main loop before the device reboots itself, 0 disables the watchdog
+  #ifdef ARDUINO_ARCH_ESP32
+    #define WLED_WATCHDOG_TIMEOUT 30 // well above the longest legitimate wait (10s LED driver timeout)
+  #else
+    #define WLED_WATCHDOG_TIMEOUT 0
+  #endif
 #endif
 
 //optionally disable brownout detector on ESP32.

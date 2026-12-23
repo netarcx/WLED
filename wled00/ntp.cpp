@@ -232,7 +232,9 @@ void handleNetworkTime()
             DEBUG_PRINTLN(F("NTP DNS failed"));
             if (ntpDNSlookup->getErrorCount() > 6) {
               // after 6 failed attempts (30min), reset network connection as dns is probably stuck (TODO: IDF bug, should be fixed in V5)
+              #if !defined(ARDUINO_ARCH_ESP32) || ESP_IDF_VERSION_MAJOR < 5
               if (offMode) forceReconnect = true; // do not disturb while LEDs are running
+              #endif
               ntpDNSlookup.reset();
             } else {
               // Retry

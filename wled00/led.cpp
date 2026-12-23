@@ -198,8 +198,8 @@ void stateUpdated(byte callMode) {
 void updateInterfaces(uint8_t callMode) {
   if (!interfaceUpdateCallMode || millis() - lastInterfaceUpdate < INTERFACE_UPDATE_COOLDOWN) return;
 
-  sendDataWs();
   lastInterfaceUpdate = millis();
+  if (!sendDataWs()) return; // JSON buffer busy or low memory: keep the update pending and retry after the cooldown
   interfaceUpdateCallMode = CALL_MODE_INIT; //disable further updates
 
   if (callMode == CALL_MODE_WS_SEND) return;

@@ -1090,6 +1090,12 @@ static bool detectBootLoop() {
   return result;
 }
 
+// Forget earlier crashes and OTA updates, so later crashes do not immediately swap the firmware or reset the config.
+void bootloopMarkStable() {
+  bl_crashcounter = 0;
+  bl_actiontracker = BOOTLOOP_ACTION_RESTORE;
+}
+
 void handleBootLoop() {
   DEBUG_PRINTF_P(PSTR("checking for bootloop: time %d, counter %d, action %d\n"), bl_last_boottime, bl_crashcounter, bl_actiontracker);
   if (!detectBootLoop()) return; // no bootloop detected

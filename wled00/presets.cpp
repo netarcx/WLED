@@ -71,10 +71,7 @@ static void doSaveState() {
   writeObjectToFileUsingId(getPresetsFileName(persist), presetToSave, pDoc);
 
   if (persist) presetsModifiedTime = toki.second(); //unix time
-  releaseJSONBufferLock();
-  updateFSInfo();
-
-  // clean up
+  // clean up before releasing the lock, a waiting request may store the next preset to save right after
   saveLedmap   = -1;
   presetToSave = 0;
   p_free(saveName);
@@ -82,6 +79,8 @@ static void doSaveState() {
   saveName = nullptr;
   quickLoad = nullptr;
   playlistSave = false;
+  releaseJSONBufferLock();
+  updateFSInfo();
 }
 
 bool getPresetName(byte index, String& name)

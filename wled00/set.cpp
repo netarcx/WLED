@@ -987,6 +987,7 @@ bool handleSet(AsyncWebServerRequest *request, const String& req, bool apply)
     spcI = std::max(0,getNumVal(req, pos));
   }
   strip.suspend(); // must suspend strip operations before changing geometry
+  strip.waitForIt(); // this can run in the web server task while an effect still uses the segment buffer
   selseg.setGeometry(startI, stopI, grpI, spcI, UINT16_MAX, startY, stopY, selseg.map1D2D);
   strip.resume();
 

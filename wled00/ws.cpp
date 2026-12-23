@@ -130,18 +130,13 @@ void wsEvent(AsyncWebSocket * server, AsyncWebSocketClient * client, AwsEventTyp
   }
 }
 
-void sendDataWs(AsyncWebSocketClient * client)
+bool sendDataWs(AsyncWebSocketClient * client)
 {
-  if (!ws.count()) return;
+  if (!ws.count()) return true;
 
   if (!requestJSONBufferLock(JSON_LOCK_WS_SEND)) {
-    const char* error = PSTR("{\"error\":3}");
-    if (client) {
-      client->text(FPSTR(error)); // ERR_NOBUF
-    } else {
-      ws.textAll(FPSTR(error)); // ERR_NOBUF
-    }
-    return;
+    if (client) client->text(F("{\"error\":3}")); // ERR_NOBUF
+    return false; // broadcasts are retried by updateInterfaces()
   }
 
   JsonObject state = pDoc->createNestedObject("state");
@@ -165,9 +160,8 @@ void sendDataWs(AsyncWebSocketClient * client)
   if (!buffer || heap1-heap2<len) {
     releaseJSONBufferLock();
     DEBUG_PRINTLN(F("WS buffer allocation failed."));
-    ws.closeAll(1013); //code 1013 = temporary overload, try again later
-    ws.cleanupClients(0); //disconnect all clients to release memory
-    return; //out of memory
+    if (client) client->close(1013); //code 1013 = temporary overload, try again later
+    return false; // keep other clients connected, broadcasts are retried by updateInterfaces()
   }
   serializeJson(*pDoc, (char *)buffer.data(), len);
 
@@ -181,6 +175,7 @@ void sendDataWs(AsyncWebSocketClient * client)
   }
 
   releaseJSONBufferLock();
+  return true;
 }
 
 static bool sendLiveLedsWs(uint32_t wsClient)
@@ -260,5 +255,5 @@ void handleWs()
 
 #else
 void handleWs() {}
-void sendDataWs(AsyncWebSocketClient * client) {}
+bool sendDataWs(AsyncWebSocketClient * client) { return true; }
 #endif
